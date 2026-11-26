@@ -155,7 +155,7 @@ def fig_regularization():
         s, c = noise_cond(g)
         for a, b in zip(s, c):
             print(f"{g} sigma_n={a:.3e} cond={b:.3e}")
-        ax[1].loglog(s, c, mk, label=g)
+        ax[1].loglog(s, c, mk, label={"sphere": "sphere", "ellipse": "ellipsoid"}[g])
     ax[1].set_xlabel(r"$\sigma_{\mathrm{n}}$")
     ax[1].set_title(r"(b) $\mathrm{cond}(\mathbf{A})$")
     ax[1].legend(frameon=False)
