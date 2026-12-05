@@ -14,10 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .noise import noise_runs
-from ..benchmark import config_path, reference_operator
-from ..results.uq import entry_std
-from cavity_maxwellgp import load_config
+from .sweep import grid_log_noise, sweep_rows
 
 OUT = os.path.join("out", "figs", "paper")
 WIDTH = 5.1  # SIAM text width is 5.125in
@@ -118,47 +115,33 @@ def fig_bem_sphere():
     save(fig, "sphere-bem-convergence")
 
 
-def noise_sweep(geometry):
-    k, _, pts, e1, e2 = load_config(config_path(geometry))
-    T_ref = reference_operator(geometry, k, pts, e1, e2)
-    nref = np.linalg.norm(T_ref)
-    M = T_ref.shape[0]
-    sig, err, unc = [], [], []
-    for ln, T, S in noise_runs(geometry):
-        sig.append(np.exp(ln / 2))
-        err.append(np.linalg.norm(T - T_ref) / nref)
-        unc.append(np.sqrt(M * np.sum(entry_std(S) ** 2)) / nref)
-    return np.array(sig), np.array(err), np.array(unc)
-
-
-def noise_cond(geometry):
-    base = os.path.join("out", "epgp", "noise", geometry)
-    out = []
-    for d in os.listdir(base):
-        with open(os.path.join(base, d, "manifest.csv")) as f:
-            cond = float(f.read().strip().split(",")[-1])
-        out.append((np.exp(float(d[2:]) / 2), cond))
-    return np.array(sorted(out)).T
-
-
 def fig_regularization():
+    rows = {g: sweep_rows(g) for g in ("sphere", "ellipse")}
+    ns = max(r["n_spectral"] for r in rows["sphere"])
+    nb_max = max(r["n_boundary"] for r in rows["sphere"])
+    sig0 = np.exp(grid_log_noise() / 2)
     fig, ax = plt.subplots(1, 3, figsize=(WIDTH, 1.95), layout="constrained")
-    sig, err, unc = noise_sweep("sphere")
-    for s, e, u in zip(sig, err, unc):
-        print(f"sphere sigma_n={s:.3e} err={e:.3e} unc={u:.3e}")
-    ax[0].loglog(sig, err, "o-", label="error")
-    ax[0].loglog(sig, unc, "s--", label="uncertainty")
+    nbs = sorted({r["n_boundary"] for r in rows["sphere"]})
+    cmap = plt.get_cmap("viridis")
+    for i, nb in enumerate(nbs):
+        rs = sorted((r for r in rows["sphere"] if (r["n_spectral"], r["n_boundary"]) == (ns, nb)
+                     and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
+        ax[0].loglog([np.exp(r["log_noise"] / 2) for r in rs], [r["err"] for r in rs], "-",
+                     color=cmap(i / (len(nbs) - 1)), label=fr"$N_b = {nb}$")
     ax[0].set_xlabel(r"$\sigma_{\mathrm{n}}$")
-    ax[0].set_title("(a) sphere, error and uncertainty")
-    ax[0].legend(frameon=False)
-    for g, mk in (("sphere", "o-"), ("ellipse", "s--")):
-        s, c = noise_cond(g)
-        for a, b in zip(s, c):
-            print(f"{g} sigma_n={a:.3e} cond={b:.3e}")
-        ax[1].loglog(s, c, mk, label={"sphere": "sphere", "ellipse": "ellipsoid"}[g])
+    ax[0].set_ylabel(r"$e_{\mathrm{ref}}$")
+    ax[0].set_title(fr"(a) sphere, $N_s = {ns}$")
+    ax[0].legend(frameon=False, fontsize=5.5, handlelength=1.2)
+    for g, mk in (("sphere", "-"), ("ellipse", "--")):
+        rs = sorted((r for r in rows[g] if (r["n_spectral"], r["n_boundary"]) == (ns, nb_max)
+                     and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
+        ax[1].loglog([np.exp(r["log_noise"] / 2) for r in rs], [r["cond"] for r in rs], mk,
+                     label={"sphere": "sphere", "ellipse": "ellipsoid"}[g])
     ax[1].set_xlabel(r"$\sigma_{\mathrm{n}}$")
-    ax[1].set_title(r"(b) $\mathrm{cond}(\mathbf{A})$")
+    ax[1].set_title(fr"(b) $\mathrm{{cond}}(\mathbf{{A}})$, $N_b = {nb_max}$")
     ax[1].legend(frameon=False)
+    for a in ax[:2]:
+        a.axvline(sig0, color="0.5", ls=":", lw=0.8)
     per_nb(ax[2], grid("sphere", "epgp"), "cond", "")
     ax[2].set_title(r"(c) sphere, $\mathrm{cond}(\mathbf{A})$")
     ax[2].set_xticks([0, 512, 1024])

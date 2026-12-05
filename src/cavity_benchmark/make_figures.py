@@ -8,7 +8,7 @@ FIGS = os.path.join("out", "figs")
 MODES = ["real", "phase", "lic"]
 OPERATOR = "cavity_benchmark.plot.operator"
 NOISE = "cavity_benchmark.plot.noise"
-NOISE_GRID = "cavity_benchmark.plot.noise_grid"
+SWEEP = "cavity_benchmark.plot.sweep"
 KSWEEP = "cavity_benchmark.plot.ksweep"
 GEOMETRIES = ["ellipse", "sphere"]
 
@@ -54,10 +54,10 @@ def noise_steps(geometry):
              "--out", os.path.join(FIGS, f"{geometry}_noise.svg")]]
 
 
-def noise_grid_steps():
-    if not all(glob.glob(os.path.join("out", "epgp", "noise-grid", g, "ln*")) for g in GEOMETRIES):
+def sweep_steps():
+    if not all(os.path.exists(os.path.join("out", "epgp", "sweep", g, "sweep.npz")) for g in GEOMETRIES):
         return []
-    return [[NOISE_GRID, "--out", os.path.join(FIGS, "noise_grid.svg")]]
+    return [[SWEEP, "--out", os.path.join(FIGS, "sweep.svg")]]
 
 
 def ksweep_steps(geometry):
@@ -101,7 +101,7 @@ def main():
         for geometry in GEOMETRIES:
             steps += uq_steps(geometry)
             steps += noise_steps(geometry)
-        steps += noise_grid_steps()
+        steps += sweep_steps()
 
     for geometry in GEOMETRIES:
         steps += ksweep_steps(geometry)
