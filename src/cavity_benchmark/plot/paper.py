@@ -186,7 +186,7 @@ def pareto_front(rows, col):
 
 def pareto_panel(ax, geometry, col, epgp_timings=None):
     bem, gp = grid(geometry, "bem"), timed_grid(geometry, "epgp", epgp_timings)
-    for rows, c, lab in ((bem, "C0", "BEM"), (gp, "C3", "MaxwellGP")):
+    for rows, c, lab in ((bem, "C0", "BEM"), (gp, "C3", "Maxwell Gaussian process")):
         rows = [r for r in rows if float(r["secs"]) > 0]
         ax.scatter([float(r["secs"]) for r in rows], [float(r[col]) for r in rows],
                    s=6, color=c, alpha=0.35, lw=0)
@@ -203,7 +203,7 @@ def fig_pareto(epgp_timings=None):
     pareto_panel(ax[1], "ellipse", "recip", epgp_timings)
     ax[1].set_ylabel(r"$e_{\mathrm{rec}}$")
     ax[1].set_title("(b) ellipsoid, reciprocity error")
-    ax[1].legend(frameon=False)
+    ax[0].legend(frameon=False, loc="upper right", handlelength=1.0)
     save(fig, "pareto")
 
 
