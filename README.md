@@ -40,7 +40,17 @@ uv run make-figures            # aggregate CSVs + generate all figures into out/
 ```
 
 `make-figures` accepts `--skip-anim` and `--skip-field` to skip the slow field
-plots. `uv run aggregate --geometry {ellipse,sphere}` runs aggregation alone.
+plots.
+
+The MaxwellGP paper's figures are written into `out/figs/paper/` by
+
+```bash
+uv run python -m cavity_benchmark.plot.paper --epgp-timings out/old
+```
+
+which pairs the accuracy of the fixed-noise rerun with the wall times of the
+thesis's Euler runs, kept under `out/old/`, and scales the field std by the
+maximum-likelihood amplitude of `out/epgp/calib/`. `uv run aggregate --geometry {ellipse,sphere}` runs aggregation alone.
 
 The figures and result CSVs are pulled into the thesis with `cavity-thesis/pull-results.sh`.
 

@@ -11,6 +11,7 @@ from .common import (COMP, COMP_LABEL, DEFAULT_NPZ, FIGS, align_phase,
                      clip_vmax, decorate, domain_rgb, emag, grab_frames,
                      load_slice, save_webp, setup_style)
 from .field_lic import FINE, FINE_ANIM, lic_rgb
+from .calibration import fitted_amplitude
 
 PANELS = [("Einc", "i"), ("Escat", "s"), ("Etot", "tot")]
 
@@ -121,6 +122,37 @@ MODES = {
 }
 
 
+def field_amplitude(npz):
+    """The fitted amplitude of the run that wrote the field slice npz.
+    Its provenance.csv holds commit, host, N_s, N_b, date, log noise, NLML;
+    the geometry is the name of its directory."""
+    d = os.path.dirname(npz)
+    with open(os.path.join(d, "provenance.csv")) as f:
+        last = f.read().strip().splitlines()[-1].split(",")
+    ns, nb, ln = int(last[2]), int(last[3]), float(last[5])
+    return fitted_amplitude(os.path.basename(d), ns, nb, ln)
+
+
+def load(npz, fitted):
+    """The field slice, with the posterior std scaled by the fitted amplitude if asked.
+    The posterior mean does not depend on the amplitude, the std scales by it."""
+    S = load_slice(npz)
+    if fitted:
+        S["Escat_std"] = S["Escat_std"] * field_amplitude(npz)
+    return S
+
+
+def render(npz, mode, out, fitted=False):
+    """One static field figure."""
+    static_fn, _, ncols = MODES[mode]
+    S = load(npz, fitted)
+    fig, ax = plt.subplots(1, ncols, figsize=(5.0 * ncols, 6.2), squeeze=False)
+    static_fn(fig, ax[0], S)
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("npz", nargs="?", default=DEFAULT_NPZ)
@@ -129,26 +161,26 @@ def main():
     ap.add_argument("--frames", type=int, default=60)
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--fitted-amplitude", action="store_true",
+                    help="scale the std by the maximum-likelihood amplitude (default: unit amplitude)")
     args = ap.parse_args()
 
     setup_style()
-    S = load_slice(args.npz)
     os.makedirs(FIGS, exist_ok=True)
     ext = "webp" if args.animate else "png"
     out = args.out or os.path.join(FIGS, f"field_{args.mode}{'_anim' if args.animate else ''}.{ext}")
 
-    static_fn, anim_fn, ncols = MODES[args.mode]
+    if not args.animate:
+        render(args.npz, args.mode, out, args.fitted_amplitude)
+        return
+    _, anim_fn, ncols = MODES[args.mode]
+    if anim_fn is None:
+        raise SystemExit(f"mode {args.mode!r} has no animation")
+    S = load(args.npz, args.fitted_amplitude)
     fig, ax = plt.subplots(1, ncols, figsize=(5.0 * ncols, 6.2), squeeze=False)
-    ax = ax[0]
-    if args.animate:
-        if anim_fn is None:
-            raise SystemExit(f"mode {args.mode!r} has no animation")
-        update = anim_fn(fig, ax, S, args.frames)
-        fig.tight_layout()
-        save_webp(grab_frames(fig, update, args.frames), out, args.fps)
-    else:
-        static_fn(fig, ax, S)
-        fig.savefig(out, dpi=200)
+    update = anim_fn(fig, ax[0], S, args.frames)
+    fig.tight_layout()
+    save_webp(grab_frames(fig, update, args.frames), out, args.fps)
     plt.close(fig)
     print(f"wrote {out}")
 

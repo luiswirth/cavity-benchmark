@@ -2,6 +2,12 @@
 
 Reruns nothing: reads the solver outputs under out/ and the analytic sphere
 operator, and writes into out/figs/paper/.
+
+The paper's figures are `uv run python -m cavity_benchmark.plot.paper --epgp-timings out/old`:
+the accuracy of the fixed-noise rerun, run on lwirth-server, with the wall times of
+the thesis runs on Euler, a full 128-core EPYC 7742 node like the BEM's.
+The cost of a solve does not depend on the noise level or the weights, so each rerun
+point (N_s, N_b) takes the time of the thesis run at the same point.
 """
 
 import argparse
@@ -14,6 +20,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from . import field
+from .common import setup_style
 from .sweep import grid_log_noise, sweep_rows
 
 OUT = os.path.join("out", "figs", "paper")
@@ -43,6 +51,19 @@ def read(path):
 
 def grid(name, solver):
     return read(os.path.join("out", solver, "grid", name, "results.csv"))
+
+
+def timed_grid(name, solver, timings):
+    """The grid of solver, with the wall time of each run taken from the run at the
+    same (N_s, N_b) under the root timings, or its own with timings None.
+    With timings, only the points that have a timed run are kept."""
+    rows = grid(name, solver)
+    if timings is None:
+        return rows
+    secs = {(r["n_spectral"], r["n_boundary"]): r["secs"]
+            for r in read(os.path.join(timings, solver, "grid", name, "results.csv"))}
+    return [dict(r, secs=secs[k]) for r in rows
+            if (k := (r["n_spectral"], r["n_boundary"])) in secs]
 
 
 def save(fig, name):
@@ -163,8 +184,8 @@ def pareto_front(rows, col):
     return xs, ys
 
 
-def pareto_panel(ax, geometry, col):
-    bem, gp = grid(geometry, "bem"), grid(geometry, "epgp")
+def pareto_panel(ax, geometry, col, epgp_timings=None):
+    bem, gp = grid(geometry, "bem"), timed_grid(geometry, "epgp", epgp_timings)
     for rows, c, lab in ((bem, "C0", "BEM"), (gp, "C3", "MaxwellGP")):
         rows = [r for r in rows if float(r["secs"]) > 0]
         ax.scatter([float(r["secs"]) for r in rows], [float(r[col]) for r in rows],
@@ -174,26 +195,42 @@ def pareto_panel(ax, geometry, col):
     ax.set_xlabel("wall time [s]")
 
 
-def fig_pareto():
+def fig_pareto(epgp_timings=None):
     fig, ax = plt.subplots(1, 2, figsize=(WIDTH, 2.2), layout="constrained")
-    pareto_panel(ax[0], "sphere", "err")
+    pareto_panel(ax[0], "sphere", "err", epgp_timings)
     ax[0].set_ylabel(r"$e_{\mathrm{ref}}$")
     ax[0].set_title("(a) sphere, reference error")
-    pareto_panel(ax[1], "ellipse", "recip")
+    pareto_panel(ax[1], "ellipse", "recip", epgp_timings)
     ax[1].set_ylabel(r"$e_{\mathrm{rec}}$")
     ax[1].set_title("(b) ellipsoid, reciprocity error")
     ax[1].legend(frameon=False)
     save(fig, "pareto")
 
 
+def fig_fields():
+    """The field figures, with the std at the fitted amplitude, as PNG like field.py writes them."""
+    os.makedirs(OUT, exist_ok=True)
+    with plt.rc_context():
+        plt.rcdefaults()  # the field style of field.py, not the line style above
+        setup_style()
+        for geometry, mode in (("sphere", "real"), ("sphere", "std"), ("ellipse", "std")):
+            npz = os.path.join("out", "epgp", "field", geometry, "field.npz")
+            field.render(npz, mode, os.path.join(OUT, f"{geometry}-field-{mode}.png"), fitted=True)
+
+
 def main():
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--epgp-timings", metavar="ROOT",
+                    help="take the MaxwellGP wall times of the Pareto figure from ROOT/epgp/grid "
+                         "(default: those of the runs themselves)")
+    args = ap.parse_args()
     style()
     fig_sphere_gp()
     fig_bem_sphere()
     fig_ellipse_gp()
     fig_regularization()
-    fig_pareto()
+    fig_pareto(args.epgp_timings)
+    fig_fields()
 
 
 if __name__ == "__main__":

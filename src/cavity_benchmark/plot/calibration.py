@@ -39,6 +39,22 @@ def reference(geometry, radius):
     return reference_operator(geometry, k, pts, e1, e2)
 
 
+def amplitude(d, a, b, c):
+    """The fitted amplitude s of run (a, b, c) of a calibration sweep d, in closed form."""
+    J = d["T"].shape[-1]
+    return float(np.sqrt(d["quad_tangential"][a, b, c] / (2 * int(d["n_boundary"][a]) * J)))
+
+
+def fitted_amplitude(geometry, n_spectral, n_boundary, log_noise):
+    """The fitted amplitude s of the run (n_spectral, n_boundary, log_noise),
+    from the calibration sweep with the dipoles on the unit sphere."""
+    d = np.load(os.path.join("out", "epgp", "calib", geometry, "r1", "sweep.npz"))
+    a = int(np.flatnonzero(d["n_boundary"] == n_boundary)[0])
+    b = int(np.flatnonzero(d["n_spectral"] == n_spectral)[0])
+    c = int(np.flatnonzero(np.isclose(d["log_noise"], log_noise))[0])
+    return amplitude(d, a, b, c)
+
+
 def rows(geometry):
     out = []
     for path in sorted(glob.glob(os.path.join("out", "epgp", "calib", geometry, "r*", "sweep.npz"))):
@@ -52,7 +68,7 @@ def rows(geometry):
                     T, std = d["T"][a, b, c], d["std"][a, b, c]
                     if not np.all(np.isfinite(T)):
                         continue
-                    amp2 = d["quad_tangential"][a, b, c] / (2 * int(nb) * J)
+                    amp2 = amplitude(d, a, b, c) ** 2
                     e = T - T_ref
                     z2 = np.abs(e) ** 2 / (amp2 * std[:, None] ** 2)
                     out.append({
