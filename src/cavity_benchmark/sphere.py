@@ -111,6 +111,44 @@ def _degree_responses(k, R, points, e1, e2, a, L_max, n_theta, n_phi):
         yield l, y_l
 
 
+def scattered_field_sphere(k, R, X, z, p, L_max=None, n_theta=None, n_phi=None):
+    """The scattered field E^s at interior points X of the PEC sphere of radius R, for
+    the dipole p at z, from its vector spherical harmonic expansion.
+
+    Each degree l is the regular interior field whose tangential trace on the wall
+    cancels that of the incident field: the TE part j_l(kr) Phi_lm, the TM part
+    curl(j_l(kr) Phi_lm) / k, whose tangential part is psi_l'(kr)/(kr) Psi_lm and whose
+    radial part is sqrt(l(l+1)) j_l(kr)/(kr) Y_lm.
+    """
+    L_max, n_theta, n_phi = _defaults(k, R, L_max, n_theta, n_phi)
+    X = np.asarray(X, dtype=float)
+    r = np.linalg.norm(X, axis=1)
+    xth = np.arccos(np.clip(X[:, 2] / r, -1.0, 1.0))
+    xph = np.arctan2(X[:, 1], X[:, 0])
+    xer, _, _ = _frames(xth, xph)
+
+    th, ph, W = _quadrature(n_theta, n_phi)
+    er, _, _ = _frames(th, ph)
+    PtE = _tangential(incident_field_batch(R * er, np.asarray(z, float), k,
+                                           np.asarray(p, float)), er)
+
+    E = np.zeros((len(X), 3), dtype=complex)
+    for l in range(1, L_max + 1):
+        Psi_g, Phi_g = _vsh(l, th, ph)
+        Psi_x, Phi_x = _vsh(l, xth, xph)
+        Y_x = np.stack([sph_harm_y(l, m, xth, xph) for m in range(-l, l + 1)])
+        p_lm = np.einsum("q,qc,mqc->m", W, PtE, np.conj(Psi_g))
+        q_lm = np.einsum("q,qc,mqc->m", W, PtE, np.conj(Phi_g))
+        kr = k * r
+        jl = spherical_jn(l, kr)
+        te = -(q_lm / spherical_jn(l, k * R))[:, None, None] * (jl[None, :, None] * Phi_x)
+        tm_coef = -p_lm * (k * R) / _psi_prime(l, k * R)
+        tm = (_psi_prime(l, kr) / kr)[None, :, None] * Psi_x + (
+            np.sqrt(l * (l + 1)) * jl / kr)[None, :, None] * Y_x[..., None] * xer[None]
+        E += te.sum(axis=0) + np.einsum("m,mxc->xc", tm_coef, tm)
+    return E
+
+
 def reaction_operator_sphere(k, R, points, e1, e2, a=1.0,
                              L_max=None, n_theta=None, n_phi=None):
     L_max, n_theta, n_phi = _defaults(k, R, L_max, n_theta, n_phi)

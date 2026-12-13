@@ -54,6 +54,19 @@ maximum-likelihood amplitude of `out/epgp/calib/`. `uv run aggregate --geometry 
 
 The figures and result CSVs are pulled into the thesis with `cavity-thesis/pull-results.sh`.
 
+## Interior reconstruction (prototype, not in the paper)
+
+```bash
+uv run interior                # sphere field from noisy interior samples, uniform in the cavity
+uv run interior --half         # the same, measured in the lower half only
+uv run python -m cavity_benchmark.plot.interior
+```
+
+reconstructs the scattered field of one dipole in the spherical cavity from noisy
+point values of E at random interior points, with the amplitude and the noise
+fitted by maximum marginal likelihood, and checks the calibration of the posterior
+against the exact field. Writes `out/interior/`.
+
 ## Collecting results
 
 `pull-euler.sh` rsyncs the solver `out/{mode}/{shape}/` dirs (bem: `grid`;
