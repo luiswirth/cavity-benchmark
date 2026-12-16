@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -37,8 +37,9 @@ requires-dist = [
 [[package]]
 name = "cavity-maxwellgp"
 version = "0.1.0"
-source = { git = "https://github.com/luiswirth/cavity-maxwellgp.git?branch=main#30a57bbb2bafead60d38fd860fe19f8c8b9d0133" }
+source = { git = "https://github.com/luiswirth/cavity-maxwellgp.git?branch=main#384c974195925fa1005d2e228713c23c3844564b" }
 dependencies = [
+    { name = "equinox" },
     { name = "jax" },
     { name = "maxwellgp" },
     { name = "numpy" },
@@ -377,12 +378,11 @@ wheels = [
 [[package]]
 name = "maxwellgp"
 version = "0.1.0"
-source = { git = "https://github.com/luiswirth/maxwellgp.git?branch=main#274cc97a7a69d5950ce49d71f9bf71bb8cd65018" }
+source = { git = "https://github.com/luiswirth/maxwellgp.git?branch=main#b78b9a09461579bafedd82cbcad86853b07f37ef" }
 dependencies = [
     { name = "equinox" },
     { name = "jax" },
     { name = "jaxtyping" },
-    { name = "matplotlib" },
     { name = "optax" },
 ]
 
