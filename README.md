@@ -54,7 +54,7 @@ maximum-likelihood amplitude of `out/epgp/calib/`. `uv run aggregate --geometry 
 
 The figures and result CSVs are pulled into the thesis with `cavity-thesis/pull-results.sh`.
 
-## Interior reconstruction (prototype, not in the paper)
+## Interior reconstruction (§8.4 of the paper)
 
 ```bash
 uv run interior                # sphere field from noisy interior samples, uniform in the cavity

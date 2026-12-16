@@ -1,6 +1,6 @@
 """Reconstruction of a cavity field from sparse, noisy interior measurements.
 
-A prototype experiment, not in the paper. The ground truth is the scattered field of
+The ground truth is the scattered field of
 one dipole in the PEC sphere (radius 4, k = 2), exact from its vector spherical
 harmonic expansion. The data are noisy point values of E^s (Dirac currents) at M
 random interior points; the boundary is not used. The prior is the default
@@ -30,7 +30,7 @@ import time
 import jax
 import jax.numpy as jnp
 import numpy as np
-from maxwellgp import MaxwellKernel
+from maxwellgp import PlaneWaves, electric
 from scipy.optimize import minimize
 
 from .sphere import scattered_field_sphere
@@ -58,14 +58,11 @@ def truth(X):
     return scattered_field_sphere(K, R, X, SOURCE, POL)
 
 
-def e_features(feature_map, X, batch=2000):
-    """The features of the three Cartesian components of E at X, (F, 3N)."""
-    out = []
-    for i in range(0, len(X), batch):
-        phi = feature_map.full(jnp.asarray(X[i:i + batch]))
-        F = phi.shape[0]
-        out.append(np.asarray(phi).reshape(F, -1, 6)[:, :, :3].reshape(F, -1))
-    return np.concatenate(out, axis=1)
+def e_features(pw, X, batch=2000):
+    """The Dirac currents of the three Cartesian components of E at X, (F, 3N)."""
+    out = [np.asarray(electric(pw.points(jnp.asarray(X[i:i + batch]))))
+           for i in range(0, len(X), batch)]
+    return np.concatenate(out, axis=1).reshape(pw.n_features, -1)
 
 
 class Fit:
@@ -156,7 +153,7 @@ def trial(fm, n_spectral, X, eta, rms, Phi_t, Et, rng):
 
 def run(args):
     os.makedirs(OUT, exist_ok=True)
-    fm = MaxwellKernel(args.n_spectral, K).feature_map
+    fm = PlaneWaves.fibonacci(args.n_spectral, K)
     rng = np.random.default_rng(0)
     Xt = ball(rng, args.n_test)
     Et = truth(Xt).ravel()
