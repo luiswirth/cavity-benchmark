@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.special import roots_legendre, sph_harm_y, spherical_jn
 
-from cavity_maxwellgp import incident_field_batch
+from cavity_maxwellgp import incident_field
 
 
 def _quadrature(n_theta, n_phi):
@@ -89,7 +89,7 @@ def _degree_responses(k, R, points, e1, e2, a, L_max, n_theta, n_phi):
     th, ph, W = _quadrature(n_theta, n_phi)
     er, _, _ = _frames(th, ph)
     wall = R * er
-    PtE = np.stack([_tangential(incident_field_batch(wall, z, k, p), er)
+    PtE = np.stack([_tangential(incident_field(wall, z, k, p), er)
                     for z, p in configs])  # (2N, nq, 3)
 
     mth = np.arccos(np.clip(dirs[:, 2], -1.0, 1.0))
@@ -129,7 +129,7 @@ def scattered_field_sphere(k, R, X, z, p, L_max=None, n_theta=None, n_phi=None):
 
     th, ph, W = _quadrature(n_theta, n_phi)
     er, _, _ = _frames(th, ph)
-    PtE = _tangential(incident_field_batch(R * er, np.asarray(z, float), k,
+    PtE = _tangential(incident_field(R * er, np.asarray(z, float), k,
                                            np.asarray(p, float)), er)
 
     E = np.zeros((len(X), 3), dtype=complex)
