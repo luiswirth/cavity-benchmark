@@ -15,6 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from cavity_maxwellgp import load_config
+from cavity_maxwellgp.operators import LOG_NOISE
 
 from ..benchmark import config_path, reference_operator
 from .common import FIGS, setup_style
@@ -22,17 +23,9 @@ from .common import FIGS, setup_style
 LABEL = {"sphere": "sphere, against analytic", "ellipse": "ellipsoid, against BEM"}
 
 
-def grid_log_noise(geometry="sphere"):
-    """The noise level the grid runs used, from their provenance (column 6)."""
-    with open(os.path.join("out", "epgp", "grid", geometry, "provenance.csv")) as f:
-        lns = {float(line.split(",")[5]) for line in f if line.strip()}
-    assert len(lns) == 1, f"grid runs disagree on the noise: {lns}"
-    return lns.pop()
-
-
 def sweep_rows(geometry):
     """One dict per (n_boundary, n_spectral, log_noise): err, recip, unc, cond."""
-    d = np.load(os.path.join("out", "epgp", "sweep", geometry, "sweep.npz"))
+    d = dict(np.load(os.path.join("out", "epgp", "sweep", geometry, "sweep.npz")))
     k, _, pts, e1, e2 = load_config(config_path(geometry))
     T_ref = reference_operator(geometry, k, pts, e1, e2)
     nref = np.linalg.norm(T_ref)
@@ -82,7 +75,7 @@ def main():
                              and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
                 ax.loglog([np.exp(r["log_noise"] / 2) for r in rs], [r["err"] for r in rs], "o-",
                           color=cmap(i / max(len(nbs) - 1, 1)), label=fr"$N_b = {nb}$")
-            ax.axvline(np.exp(grid_log_noise() / 2), color="0.5", ls="--", lw=1.2)
+            ax.axvline(np.exp(LOG_NOISE / 2), color="0.5", ls="--", lw=1.2)
             ax.set_xlabel(r"noise level $\sigma_n$")
             ax.set_title(f"{LABEL[geometry]}, $N_s = {ns}$")
         axes[0][0].set_ylabel(r"reference error $\epsilon$")

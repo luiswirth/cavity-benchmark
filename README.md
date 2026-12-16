@@ -42,30 +42,27 @@ uv run make-figures            # aggregate CSVs + generate all figures into out/
 `make-figures` accepts `--skip-anim` and `--skip-field` to skip the slow field
 plots.
 
-The MaxwellGP paper's figures are written into `out/figs/paper/` by
-
-```bash
-uv run python -m cavity_benchmark.plot.paper --epgp-timings out/old
-```
-
-which pairs the accuracy of the fixed-noise rerun with the wall times of the
-thesis's Euler runs, kept under `out/old/`, and scales the field std by the
-maximum-likelihood amplitude of `out/epgp/calib/`. `uv run aggregate --geometry {ellipse,sphere}` runs aggregation alone.
-
 The figures and result CSVs are pulled into the thesis with `cavity-thesis/pull-results.sh`.
 
-## Interior reconstruction (§8.4 of the paper)
+## The MaxwellGP paper
 
 ```bash
-uv run interior                # sphere field from noisy interior samples, uniform in the cavity
-uv run interior --half         # the same, measured in the lower half only
-uv run python -m cavity_benchmark.plot.interior
+./reproduce.sh           # rerun every Gaussian process result, about 3 h on one machine
+./reproduce.sh figures   # only the figures, from the stored results
 ```
 
-reconstructs the scattered field of one dipole in the spherical cavity from noisy
-point values of E at random interior points, with the amplitude and the noise
-fitted by maximum marginal likelihood, and checks the calibration of the posterior
-against the exact field. Writes `out/interior/`.
+reruns every Gaussian process result of the paper from the current code into
+`out/epgp/{sweep,calib,field}` and `out/interior`, makes all of the paper's figures
+from them, and copies the figures into the sibling `paper/figures`.
+The BEM (`out/bem`) and the wall times of the thesis runs on Euler (`out/old`) are
+fixed measurements and are not rerun: the convergence points are the noise sweep
+at the fixed noise level, each timed by the thesis run at the same (N_s, N_b).
+
+The interior experiment (`src/cavity_benchmark/interior.py`) reconstructs the
+scattered field of one dipole in the spherical cavity from noisy point values of
+E at random interior points, with the amplitude and the noise fitted by maximum
+marginal likelihood, and checks the calibration of the posterior against the
+exact field.
 
 ## Collecting results
 

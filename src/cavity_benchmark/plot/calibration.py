@@ -58,7 +58,7 @@ def fitted_amplitude(geometry, n_spectral, n_boundary, log_noise):
 def rows(geometry):
     out = []
     for path in sorted(glob.glob(os.path.join("out", "epgp", "calib", geometry, "r*", "sweep.npz"))):
-        d = np.load(path)
+        d = dict(np.load(path))
         radius = float(d["radius"])
         T_ref = reference(geometry, radius)
         J = T_ref.shape[1]

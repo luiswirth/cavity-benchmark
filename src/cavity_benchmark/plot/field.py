@@ -123,14 +123,11 @@ MODES = {
 
 
 def field_amplitude(npz):
-    """The fitted amplitude of the run that wrote the field slice npz.
-    Its provenance.csv holds commit, host, N_s, N_b, date, log noise, NLML;
+    """The fitted amplitude of the run that wrote the field slice npz;
     the geometry is the name of its directory."""
-    d = os.path.dirname(npz)
-    with open(os.path.join(d, "provenance.csv")) as f:
-        last = f.read().strip().splitlines()[-1].split(",")
-    ns, nb, ln = int(last[2]), int(last[3]), float(last[5])
-    return fitted_amplitude(os.path.basename(d), ns, nb, ln)
+    d = np.load(npz)
+    return fitted_amplitude(os.path.basename(os.path.dirname(npz)), int(d["n_spectral"]),
+                            int(d["n_boundary"]), float(d["log_noise"]))
 
 
 def load(npz, fitted):

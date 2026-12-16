@@ -3,14 +3,13 @@
 Reruns nothing: reads the solver outputs under out/ and the analytic sphere
 operator, and writes into out/figs/paper/.
 
-The paper's figures are `uv run python -m cavity_benchmark.plot.paper --epgp-timings out/old`:
-the accuracy of the fixed-noise rerun, run on lwirth-server, with the wall times of
-the thesis runs on Euler, a full 128-core EPYC 7742 node like the BEM's.
-The cost of a solve does not depend on the noise level or the weights, so each rerun
-point (N_s, N_b) takes the time of the thesis run at the same point.
+The Gaussian process points are the noise sweep at the fixed noise level. Their
+wall times are those of the thesis runs on Euler (out/old), on a full 128-core
+EPYC 7742 node like the BEM's: the cost of a solve does not depend on the noise
+level or the weights, so each point (N_s, N_b) takes the time of the thesis run
+at the same point.
 """
 
-import argparse
 import csv
 import os
 
@@ -22,9 +21,12 @@ import numpy as np
 
 from . import field
 from .common import setup_style
-from .sweep import grid_log_noise, sweep_rows
+from cavity_maxwellgp.operators import LOG_NOISE
+
+from .sweep import sweep_rows
 
 OUT = os.path.join("out", "figs", "paper")
+TIMINGS = os.path.join("out", "old")
 WIDTH = 5.1  # SIAM text width is 5.125in
 
 
@@ -49,20 +51,21 @@ def read(path):
         return list(csv.DictReader(f))
 
 
-def grid(name, solver):
-    return read(os.path.join("out", solver, "grid", name, "results.csv"))
+def bem_grid(name):
+    return read(os.path.join("out", "bem", "grid", name, "results.csv"))
 
 
-def timed_grid(name, solver, timings):
-    """The grid of solver, with the wall time of each run taken from the run at the
-    same (N_s, N_b) under the root timings, or its own with timings None.
-    With timings, only the points that have a timed run are kept."""
-    rows = grid(name, solver)
-    if timings is None:
-        return rows
-    secs = {(r["n_spectral"], r["n_boundary"]): r["secs"]
-            for r in read(os.path.join(timings, solver, "grid", name, "results.csv"))}
-    return [dict(r, secs=secs[k]) for r in rows
+def gp_grid(name):
+    """The Gaussian process over the (N_s, N_b) grid at the fixed noise level."""
+    return [r for r in sweep_rows(name) if r["log_noise"] == LOG_NOISE]
+
+
+def timed_gp_grid(name):
+    """The Gaussian process grid, each point with the wall time of the thesis run
+    at the same (N_s, N_b); points without a timed run are dropped."""
+    secs = {(int(r["n_spectral"]), int(r["n_boundary"])): r["secs"]
+            for r in read(os.path.join(TIMINGS, "epgp", "grid", name, "results.csv"))}
+    return [dict(r, secs=secs[k]) for r in gp_grid(name)
             if (k := (r["n_spectral"], r["n_boundary"])) in secs]
 
 
@@ -88,13 +91,13 @@ def per_nb(ax, rows, col, ylabel):
 
 def fig_sphere_gp():
     fig, ax = plt.subplots(figsize=(0.62 * WIDTH, 2.3))
-    per_nb(ax, grid("sphere", "epgp"), "err", r"$e_{\mathrm{ref}}$")
+    per_nb(ax, gp_grid("sphere"), "err", r"$e_{\mathrm{ref}}$")
     ax.legend(frameon=False, ncol=2)
     save(fig, "sphere-gp-convergence")
 
 
 def fig_ellipse_gp():
-    rows = grid("ellipse", "epgp")
+    rows = gp_grid("ellipse")
     fig, ax = plt.subplots(1, 2, figsize=(WIDTH, 2.2), layout="constrained")
     per_nb(ax[0], rows, "recip", r"$e_{\mathrm{rec}}$")
     per_nb(ax[1], rows, "err", r"$e_{\mathrm{ref}}$ against BEM")
@@ -106,7 +109,7 @@ def fig_ellipse_gp():
 
 def fig_bem_sphere():
     rows = [{k: (float(v) if k in ("err", "recip") else int(v)) for k, v in r.items()
-             if k in ("p", "m", "dofs", "err", "recip")} for r in grid("sphere", "bem")]
+             if k in ("p", "m", "dofs", "err", "recip")} for r in bem_grid("sphere")]
     cmap = plt.get_cmap("viridis")
     ps = sorted({r["p"] for r in rows})
     ms = sorted({r["m"] for r in rows})
@@ -140,7 +143,7 @@ def fig_regularization():
     rows = {g: sweep_rows(g) for g in ("sphere", "ellipse")}
     ns = max(r["n_spectral"] for r in rows["sphere"])
     nb_max = max(r["n_boundary"] for r in rows["sphere"])
-    sig0 = np.exp(grid_log_noise() / 2)
+    sig0 = np.exp(LOG_NOISE / 2)
     fig, ax = plt.subplots(1, 3, figsize=(WIDTH, 1.95), layout="constrained")
     nbs = sorted({r["n_boundary"] for r in rows["sphere"]})
     cmap = plt.get_cmap("viridis")
@@ -163,7 +166,7 @@ def fig_regularization():
     ax[1].legend(frameon=False)
     for a in ax[:2]:
         a.axvline(sig0, color="0.5", ls=":", lw=0.8)
-    per_nb(ax[2], grid("sphere", "epgp"), "cond", "")
+    per_nb(ax[2], gp_grid("sphere"), "cond", "")
     ax[2].set_title(r"(c) sphere, $\mathrm{cond}(\mathbf{A})$")
     ax[2].set_xticks([0, 512, 1024])
     ax[2].legend(frameon=False, fontsize=5.5, ncol=1, handlelength=1.2)
@@ -184,8 +187,8 @@ def pareto_front(rows, col):
     return xs, ys
 
 
-def pareto_panel(ax, geometry, col, epgp_timings=None):
-    bem, gp = grid(geometry, "bem"), timed_grid(geometry, "epgp", epgp_timings)
+def pareto_panel(ax, geometry, col):
+    bem, gp = bem_grid(geometry), timed_gp_grid(geometry)
     for rows, c, lab in ((bem, "C0", "BEM"), (gp, "C3", "Maxwell Gaussian process")):
         rows = [r for r in rows if float(r["secs"]) > 0]
         ax.scatter([float(r["secs"]) for r in rows], [float(r[col]) for r in rows],
@@ -195,12 +198,12 @@ def pareto_panel(ax, geometry, col, epgp_timings=None):
     ax.set_xlabel("wall time [s]")
 
 
-def fig_pareto(epgp_timings=None):
+def fig_pareto():
     fig, ax = plt.subplots(1, 2, figsize=(WIDTH, 2.2), layout="constrained")
-    pareto_panel(ax[0], "sphere", "err", epgp_timings)
+    pareto_panel(ax[0], "sphere", "err")
     ax[0].set_ylabel(r"$e_{\mathrm{ref}}$")
     ax[0].set_title("(a) sphere, reference error")
-    pareto_panel(ax[1], "ellipse", "recip", epgp_timings)
+    pareto_panel(ax[1], "ellipse", "recip")
     ax[1].set_ylabel(r"$e_{\mathrm{rec}}$")
     ax[1].set_title("(b) ellipsoid, reciprocity error")
     ax[0].legend(frameon=False, loc="upper right", handlelength=1.0)
@@ -219,17 +222,12 @@ def fig_fields():
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--epgp-timings", metavar="ROOT",
-                    help="take the MaxwellGP wall times of the Pareto figure from ROOT/epgp/grid "
-                         "(default: those of the runs themselves)")
-    args = ap.parse_args()
     style()
     fig_sphere_gp()
     fig_bem_sphere()
     fig_ellipse_gp()
     fig_regularization()
-    fig_pareto(args.epgp_timings)
+    fig_pareto()
     fig_fields()
 
 
