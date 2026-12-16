@@ -30,8 +30,8 @@ import time
 import jax
 import jax.numpy as jnp
 import numpy as np
-from maxwellgp import PlaneWaves, electric
-from scipy.optimize import minimize
+from maxwellgp import Gaussian, PlaneWaves, electric
+from scipy.optimize import minimize, minimize_scalar
 
 from .sphere import scattered_field_sphere
 
@@ -59,61 +59,29 @@ def truth(X):
 
 
 def e_features(pw, X, batch=2000):
-    """The Dirac currents of the three Cartesian components of E at X, (F, 3N)."""
-    out = [np.asarray(electric(pw.points(jnp.asarray(X[i:i + batch]))))
-           for i in range(0, len(X), batch)]
-    return np.concatenate(out, axis=1).reshape(pw.n_features, -1)
+    """The Dirac currents of the three Cartesian components of E at X, (F, N, 3)."""
+    return jnp.concatenate([electric(pw.points(jnp.asarray(X[i:i + batch])))
+                            for i in range(0, len(X), batch)], axis=1)
 
 
-class Fit:
-    """The regression in the eigenbasis of G = Phi Phi^H.
+def prior(n_features, log_s2):
+    """The default prior of amplitude s: weight s^2 / N_s on each of the F = 2 N_s features."""
+    return Gaussian.prior(jnp.full(n_features, 2.0 * np.exp(log_s2) / n_features))
 
-    The data term y^H C^-1 y is formed from the residual, y^H (y - m) / sigma^2 with m
-    the posterior mean at the data, since its closed form in the eigenbasis cancels
-    catastrophically once sigma^2 is far below the data.
-    """
 
-    def __init__(self, Phi, y, n_spectral):
-        self.n, self.ns, self.y = len(y), n_spectral, y
-        lam, self.U = np.linalg.eigh(Phi @ Phi.conj().T)
-        self.lam = np.clip(lam, 0.0, None)
-        self.b = self.U.conj().T @ (Phi @ y)
-        self.UhPhi = self.U.conj().T @ Phi
+def fit_ml(lml):
+    """(log s^2, log sigma^2) by maximum marginal likelihood, from the best of a grid."""
+    nlml = lambda x: -float(lml(np.exp(x[0]), np.exp(x[1])))  # noqa: E731
+    grid = [(ls, ln) for ls in np.arange(-12, 8, 1.0) for ln in np.arange(-24, 2, 1.0)]
+    res = minimize(nlml, min(grid, key=nlml), method="Nelder-Mead",
+                   options=dict(xatol=1e-6, fatol=1e-9, maxiter=2000))
+    return res.x
 
-    def _weights(self, log_s2, log_n2):
-        d = self.ns / np.exp(log_s2) + self.lam / np.exp(log_n2)
-        return (self.b / np.exp(log_n2)) / d, d
 
-    def quad(self, log_s2, log_n2):
-        """y^H C^-1 y."""
-        mu, _ = self._weights(log_s2, log_n2)
-        return float(np.vdot(self.y, self.y - self.UhPhi.conj().T @ mu).real) / np.exp(log_n2)
-
-    def nlml(self, log_s2, log_n2):
-        """y^H C^-1 y + log det C, the complex Gaussian nlml without its constant."""
-        a, n2 = np.exp(log_s2) / self.ns, np.exp(log_n2)
-        return (self.quad(log_s2, log_n2) + self.n * log_n2
-                + np.sum(np.log1p(a * self.lam / n2)))
-
-    def amplitude(self, log_ratio):
-        """The ML s^2 at a fixed ratio sigma^2 / s^2, in closed form: y^H C~^-1 y / n."""
-        return self.quad(0.0, log_ratio) / self.n
-
-    def ml(self):
-        grid = [(ls, ln) for ls in np.arange(-12, 8, 1.0) for ln in np.arange(-24, 2, 1.0)]
-        x0 = min(grid, key=lambda g: self.nlml(*g))
-        res = minimize(lambda x: self.nlml(*x), x0, method="Nelder-Mead",
-                       options=dict(xatol=1e-6, fatol=1e-9, maxiter=2000))
-        return res.x
-
-    def project(self, Phi_q):
-        """The query features in the eigenbasis, Q = U^H Phi_q."""
-        return self.U.conj().T @ Phi_q
-
-    def posterior(self, Q, log_s2, log_n2):
-        """Posterior mean and variance of the field components at the projected queries Q."""
-        mu, d = self._weights(log_s2, log_n2)
-        return Q.conj().T @ mu, np.sum(np.abs(Q) ** 2 / d[:, None], axis=0)
+def fit_amplitude(lml, log_ratio):
+    """log s^2 by maximum marginal likelihood at a fixed ratio sigma^2 / s^2."""
+    nlml = lambda ls: -float(lml(np.exp(ls), np.exp(ls + log_ratio)))  # noqa: E731
+    return minimize_scalar(nlml, bracket=(-12.0, 4.0), method="brent", tol=1e-12).x
 
 
 def scores(mean, var, ref):
@@ -126,26 +94,29 @@ def scores(mean, var, ref):
     )
 
 
-def trial(fm, n_spectral, X, eta, rms, Phi_t, Et, rng):
-    Phi = e_features(fm, X)
+def trial(pw, X, eta, rms, Phi_t, Et, rng):
+    Phi = e_features(pw, X)
     sigma = eta * rms
-    noise = sigma * (rng.normal(size=3 * len(X)) + 1j * rng.normal(size=3 * len(X))) / np.sqrt(2)
-    y = truth(X).ravel() + noise
-    fit = Fit(Phi, y, n_spectral)
-    Q = fit.project(Phi_t)
+    noise = sigma * (rng.normal(size=(len(X), 3)) + 1j * rng.normal(size=(len(X), 3))) / np.sqrt(2)
+    y = jnp.asarray(truth(X) + noise)
+    unit = prior(pw.n_features, 0.0)
+    lml = unit.evidence(Phi, y)  # in (s^2, sigma^2)
     row = {}
 
-    log_s2, log_n2 = fit.ml()
-    mean, var = fit.posterior(Q, log_s2, log_n2)
-    row.update({f"ml_{k}": v for k, v in scores(mean, var, Et).items()})
+    def posterior(log_s2, log_n2):
+        return prior(pw.n_features, log_s2).condition(Phi, y, np.exp(log_n2))
+
+    log_s2, log_n2 = fit_ml(lml)
+    post = posterior(log_s2, log_n2)
+    row.update({f"ml_{k}": v for k, v in scores(post.mean(Phi_t), post.var(Phi_t), Et).items()})
     row["ml_sigma_ratio"] = np.sqrt(np.exp(log_n2)) / sigma
     row["ml_s"] = np.sqrt(np.exp(log_s2))
 
-    log_s2f = np.log(fit.amplitude(LOG_RATIO_FIXED))
-    mean, var = fit.posterior(Q, log_s2f, log_s2f + LOG_RATIO_FIXED)
-    row.update({f"fixed_{k}": v for k, v in scores(mean, var, Et).items()})
+    log_s2f = fit_amplitude(lml, LOG_RATIO_FIXED)
+    post = posterior(log_s2f, log_s2f + LOG_RATIO_FIXED)
+    row.update({f"fixed_{k}": v for k, v in scores(post.mean(Phi_t), post.var(Phi_t), Et).items()})
 
-    errs = [scores(fit.posterior(Q, 0.0, lr)[0], np.ones(len(Et)), Et)["err"]
+    errs = [scores(posterior(0.0, lr).mean(Phi_t), np.ones(Et.shape), Et)["err"]
             for lr in np.arange(-30, 4, 1.0)]
     row["oracle_err"] = min(errs)
     return row, (log_s2, log_n2)
@@ -153,20 +124,21 @@ def trial(fm, n_spectral, X, eta, rms, Phi_t, Et, rng):
 
 def run(args):
     os.makedirs(OUT, exist_ok=True)
-    fm = PlaneWaves.fibonacci(args.n_spectral, K)
+    pw = PlaneWaves.fibonacci(args.n_spectral, K)
     rng = np.random.default_rng(0)
     Xt = ball(rng, args.n_test)
-    Et = truth(Xt).ravel()
+    Et = truth(Xt)
     rms = np.sqrt(np.mean(np.abs(Et) ** 2))
-    Phi_t = e_features(fm, Xt)
+    Phi_t = e_features(pw, Xt)
     print(f"N_s={args.n_spectral} test points={args.n_test} rms component={rms:.4e}", flush=True)
 
     # The floor: dense, nearly exact data, the representation error of N_s plane waves.
     Xd = ball(np.random.default_rng(1), 1500)
-    fit = Fit(e_features(fm, Xd), truth(Xd).ravel(), args.n_spectral)
-    Q = fit.project(Phi_t)
-    floor = min(scores(fit.posterior(Q, 0.0, lr)[0], np.ones(len(Et)), Et)["err"]
-                for lr in np.arange(-34, -10, 1.0))
+    Phi_d, y_d = e_features(pw, Xd), jnp.asarray(truth(Xd))
+    # A ratio too small for the Cholesky factorization gives nan, and is skipped.
+    floor = np.nanmin([scores(prior(pw.n_features, 0.0).condition(Phi_d, y_d, np.exp(lr)).mean(Phi_t),
+                              np.ones(Et.shape), Et)["err"]
+                       for lr in np.arange(-34, -10, 1.0)])
     print(f"representation floor (1500 points, best ratio): {floor:.3e}", flush=True)
 
     rows = []
@@ -176,7 +148,7 @@ def run(args):
             for seed in range(args.seeds):
                 trng = np.random.default_rng([int(1e4 * eta), M, seed])
                 X = ball(trng, M, half=args.half)
-                row, _ = trial(fm, args.n_spectral, X, eta, rms, Phi_t, Et, trng)
+                row, _ = trial(pw, X, eta, rms, Phi_t, Et, trng)
                 rows.append(dict(eta=eta, M=M, seed=seed, **row))
             sel = [r for r in rows if r["eta"] == eta and r["M"] == M]
             med = {k: np.median([r[k] for r in sel]) for k in sel[0] if k not in ("eta", "M", "seed")}
@@ -197,18 +169,19 @@ def run(args):
     XX, ZZ = np.meshgrid(xs, xs)
     inside = XX**2 + ZZ**2 < (0.999 * R) ** 2
     Xs = np.stack([XX[inside], np.zeros(inside.sum()), ZZ[inside]], axis=1)
-    Es = truth(Xs).ravel()
-    Phi_s = e_features(fm, Xs)
+    Es = truth(Xs)
+    Phi_s = e_features(pw, Xs)
     slices = {}
     for name, half in (("uniform", False), ("half", True)):
         srng = np.random.default_rng(7)
         X = ball(srng, args.slice_m, half=half)
-        y = truth(X).ravel()
+        y = truth(X)
         sigma = args.slice_eta * rms
-        y = y + sigma * (srng.normal(size=y.size) + 1j * srng.normal(size=y.size)) / np.sqrt(2)
-        fit = Fit(e_features(fm, X), y, args.n_spectral)
-        log_s2, log_n2 = fit.ml()
-        mean, var = fit.posterior(fit.project(Phi_s), log_s2, log_n2)
+        y = jnp.asarray(y + sigma * (srng.normal(size=y.shape) + 1j * srng.normal(size=y.shape)) / np.sqrt(2))
+        Phi = e_features(pw, X)
+        log_s2, log_n2 = fit_ml(prior(pw.n_features, 0.0).evidence(Phi, y))
+        post = prior(pw.n_features, log_s2).condition(Phi, y, np.exp(log_n2))
+        mean, var = np.asarray(post.mean(Phi_s)), np.asarray(post.var(Phi_s))
         sc = scores(mean, var, Es)
         print(f"slice {name}: err {sc['err']:.3e} ratio {sc['ratio']:.2f} cover {sc['cover']:.3f} "
               f"sigma/true {np.sqrt(np.exp(log_n2)) / sigma:.2f}", flush=True)
