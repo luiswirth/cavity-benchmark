@@ -35,6 +35,7 @@ if [[ "${1:-}" != figures ]]; then
 fi
 
 uv run python -m cavity_benchmark.plot.paper
+uv run python -m cavity_benchmark.plot.calibration  # out/figs/calibration.csv, for the numbers in the text
 uv run python -m cavity_benchmark.plot.interior
 cp out/figs/paper/* $FIGURES/
 cp out/interior/sweep.pdf $FIGURES/interior-sweep.pdf

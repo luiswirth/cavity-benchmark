@@ -1,7 +1,8 @@
 import glob
 import os
 
-from .results.compare import load_bem
+import numpy as np
+
 from .sphere import reaction_operator_sphere
 
 GEOMETRIES = {"ellipse": (4.0, 4.0, 6.0), "sphere": (4.0, 4.0, 4.0)}
@@ -29,8 +30,9 @@ def config_path(name):
     return os.path.join("res", f"config_{name}.txt")
 
 
-def out_dir(name):
-    return os.path.join("out", "epgp", "grid", name)
+def load_bem(path):
+    data = np.loadtxt(path)
+    return data[:, 0::2] + 1j * data[:, 1::2]
 
 
 def reference_operator(name, k, points, e1, e2):

@@ -37,13 +37,12 @@ requires-dist = [
 [[package]]
 name = "cavity-maxwellgp"
 version = "0.1.0"
-source = { git = "https://github.com/luiswirth/cavity-maxwellgp.git?branch=main#32e6c0ced7f9266b677031e84ef5add7be1c3b08" }
+source = { git = "https://github.com/luiswirth/cavity-maxwellgp.git?branch=main#05b548dbeb955e5e1589186fa850811e8b60899c" }
 dependencies = [
     { name = "equinox" },
     { name = "jax" },
     { name = "maxwellgp" },
     { name = "numpy" },
-    { name = "optax" },
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 [project]
 name = "cavity-benchmark"
 version = "0.1.0"
-description = "Cross-validation harness for the cavity reaction-operator benchmark (EP-GP vs BEM, vs analytic sphere)"
+description = "The cavity benchmark of the MaxwellGP paper: reference operators, interior experiment, figures"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.4.4",
@@ -12,8 +12,6 @@ dependencies = [
 
 [project.scripts]
 gen-config = "cavity_benchmark.gen_config:main"
-aggregate = "cavity_benchmark.results.aggregate:main"
-make-figures = "cavity_benchmark.make_figures:main"
 interior = "cavity_benchmark.interior:main"
 
 [build-system]
