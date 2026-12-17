@@ -31,13 +31,11 @@ if [[ "${1:-}" != figures ]]; then
   calib ellipse 1
   for r in 1 2 3 3.5; do calib sphere "$r"; done
   uv run interior
-  uv run interior --half
 fi
 
 uv run python -m cavity_benchmark.plot.paper
 uv run python -m cavity_benchmark.plot.calibration  # out/figs/calibration.csv, for the numbers in the text
 uv run python -m cavity_benchmark.plot.interior
 cp out/figs/paper/* $FIGURES/
-cp out/interior/sweep.pdf $FIGURES/interior-sweep.pdf
 cp out/interior/slice.pdf $FIGURES/interior-slice.pdf
 uv run python $FIGURES/../scripts/prior_samples.py
