@@ -70,10 +70,13 @@ def prior(n_features, log_s2):
 
 
 def fit_ml(lml):
-    """(log s^2, log sigma^2) by maximum marginal likelihood, from the best of a grid."""
+    """(log s^2, log sigma^2) by maximum marginal likelihood over the box of the grid,
+    from its best point. With few data the likelihood is flat in sigma below the box,
+    and the posterior at the noise it would run to cannot be factored."""
     nlml = lambda x: -float(lml(np.exp(x[0]), np.exp(x[1])))  # noqa: E731
+    box = [(-12.0, 7.0), (-24.0, 1.0)]
     grid = [(ls, ln) for ls in np.arange(-12, 8, 1.0) for ln in np.arange(-24, 2, 1.0)]
-    res = minimize(nlml, min(grid, key=nlml), method="Nelder-Mead",
+    res = minimize(nlml, min(grid, key=nlml), method="Nelder-Mead", bounds=box,
                    options=dict(xatol=1e-6, fatol=1e-9, maxiter=2000))
     return res.x
 
