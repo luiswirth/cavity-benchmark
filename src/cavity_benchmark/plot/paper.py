@@ -152,7 +152,7 @@ def fig_regularization():
                      and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
         ax[0].loglog([np.exp(r["log_noise"] / 2) for r in rs], [r["err"] for r in rs], "-",
                      color=cmap(i / (len(nbs) - 1)), label=fr"$N_b = {nb}$")
-    ax[0].set_xlabel(r"$\sigma_{\mathrm{n}}$")
+    ax[0].set_xlabel(r"$\sigma_{\mathrm{n}} / s$")
     ax[0].set_ylabel(r"$e_{\mathrm{ref}}$")
     ax[0].set_title(fr"(a) sphere, $N_s = {ns}$")
     ax[0].legend(frameon=False, fontsize=5.5, handlelength=1.2)
@@ -161,7 +161,7 @@ def fig_regularization():
                      and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
         ax[1].loglog([np.exp(r["log_noise"] / 2) for r in rs], [r["cond"] for r in rs], mk,
                      label={"sphere": "sphere", "ellipse": "ellipsoid"}[g])
-    ax[1].set_xlabel(r"$\sigma_{\mathrm{n}}$")
+    ax[1].set_xlabel(r"$\sigma_{\mathrm{n}} / s$")
     ax[1].set_title(fr"(b) $\mathrm{{cond}}(\mathbf{{A}})$, $N_b = {nb_max}$")
     ax[1].legend(frameon=False)
     for a in ax[:2]:

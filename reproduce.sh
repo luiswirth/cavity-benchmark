@@ -36,6 +36,7 @@ fi
 uv run python -m cavity_benchmark.plot.paper
 uv run python -m cavity_benchmark.plot.calibration  # out/figs/calibration.csv, for the numbers in the text
 uv run python -m cavity_benchmark.plot.interior
+uv run python -m cavity_benchmark.noise  # printed, for the numbers in the supplement
 cp out/figs/paper/* $FIGURES/
 cp out/interior/slice.pdf $FIGURES/interior-slice.pdf
 uv run python $FIGURES/../scripts/prior_samples.py
