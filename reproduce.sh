@@ -2,7 +2,7 @@
 # Rerun every Gaussian process result of the MaxwellGP paper from the current code,
 # make all of the paper's figures from them, and copy the figures into the paper.
 #
-#   ./reproduce.sh           # everything, about 3 h on lwirth-server
+#   ./reproduce.sh           # everything, about 2 h on lwirth-server
 #   ./reproduce.sh figures   # only the figures, from the stored results
 #
 # The current code is main of maxwellgp and cavity-maxwellgp on GitHub: the full

@@ -151,11 +151,10 @@ def fig_regularization():
         rs = sorted((r for r in rows["sphere"] if (r["n_spectral"], r["n_boundary"]) == (ns, nb)
                      and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
         ax[0].loglog([np.exp(r["log_noise"] / 2) for r in rs], [r["err"] for r in rs], "-",
-                     color=cmap(i / (len(nbs) - 1)), label=fr"$N_b = {nb}$")
+                     color=cmap(i / (len(nbs) - 1)))
     ax[0].set_xlabel(r"$\sigma_{\mathrm{n}} / s$")
     ax[0].set_ylabel(r"$e_{\mathrm{ref}}$")
     ax[0].set_title(fr"(a) sphere, $N_s = {ns}$")
-    ax[0].legend(frameon=False, fontsize=5.5, handlelength=1.2)
     for g, mk in (("sphere", "-"), ("ellipse", "--")):
         rs = sorted((r for r in rows[g] if (r["n_spectral"], r["n_boundary"]) == (ns, nb_max)
                      and np.isfinite(r["err"])), key=lambda r: r["log_noise"])
