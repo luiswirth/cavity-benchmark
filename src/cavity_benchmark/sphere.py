@@ -58,9 +58,11 @@ def _tangential(field, normal):
     return field - np.sum(field * normal, axis=-1, keepdims=True) * normal
 
 
-def _defaults(k, R, L_max, n_theta, n_phi):
+def _defaults(k, R, r_source, r_field, L_max, n_theta, n_phi):
     if L_max is None:
-        L_max = int(np.ceil(k * R)) + 12
+        # Past l = kR the terms decay like (r_source r_field / R^2)^l: down to 1e-14.
+        decay = np.log(R**2 / (r_source * r_field))
+        L_max = int(np.ceil(k * R) + np.ceil(np.log(1e14) / decay))
     if n_theta is None:
         n_theta = L_max + 4
     if n_phi is None:
@@ -98,8 +100,8 @@ def _degree_responses(k, R, points, e1, e2, a, L_max, n_theta, n_phi):
     for l in range(1, L_max + 1):
         Psi_g, Phi_g = _vsh(l, th, ph)
         Psi_m, Phi_m = _vsh(l, mth, mph)
-        p_lm = np.einsum("q,sqc,mqc->sm", W, PtE, np.conj(Psi_g))
-        q_lm = np.einsum("q,sqc,mqc->sm", W, PtE, np.conj(Phi_g))
+        p_lm = np.einsum("q,sqc,mqc->sm", W, PtE, np.conj(Psi_g), optimize=True)
+        q_lm = np.einsum("q,sqc,mqc->sm", W, PtE, np.conj(Phi_g), optimize=True)
         # interior PEC reflection: Psi (TM, N-type) fixed by psi_l', Phi (TE,
         # M-type) by j_l; the scattered tangential field on Lambda follows.
         jR, ja = spherical_jn(l, k * R), spherical_jn(l, k * a)
@@ -120,9 +122,9 @@ def scattered_field_sphere(k, R, X, z, p, L_max=None, n_theta=None, n_phi=None):
     curl(j_l(kr) Phi_lm) / k, whose tangential part is psi_l'(kr)/(kr) Psi_lm and whose
     radial part is sqrt(l(l+1)) j_l(kr)/(kr) Y_lm.
     """
-    L_max, n_theta, n_phi = _defaults(k, R, L_max, n_theta, n_phi)
     X = np.asarray(X, dtype=float)
     r = np.linalg.norm(X, axis=1)
+    L_max, n_theta, n_phi = _defaults(k, R, np.linalg.norm(z), r.max(), L_max, n_theta, n_phi)
     xth = np.arccos(np.clip(X[:, 2] / r, -1.0, 1.0))
     xph = np.arctan2(X[:, 1], X[:, 0])
     xer, _, _ = _frames(xth, xph)
@@ -151,7 +153,7 @@ def scattered_field_sphere(k, R, X, z, p, L_max=None, n_theta=None, n_phi=None):
 
 def reaction_operator_sphere(k, R, points, e1, e2, a=1.0,
                              L_max=None, n_theta=None, n_phi=None):
-    L_max, n_theta, n_phi = _defaults(k, R, L_max, n_theta, n_phi)
+    L_max, n_theta, n_phi = _defaults(k, R, a, a, L_max, n_theta, n_phi)
     e1, e2 = np.asarray(e1, dtype=float), np.asarray(e2, dtype=float)
     N = len(points)
     y = np.zeros((2 * N, N, 3), dtype=complex)
