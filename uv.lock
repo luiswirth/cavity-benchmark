@@ -37,7 +37,7 @@ requires-dist = [
 [[package]]
 name = "cavity-maxwellgp"
 version = "0.1.0"
-source = { git = "https://github.com/luiswirth/cavity-maxwellgp.git?branch=main#75453e8806c3a1796104197526b60917f05c4934" }
+source = { git = "https://github.com/luiswirth/cavity-maxwellgp.git?branch=main#d010d1c8d409d51e655b38de2d661a7578264d19" }
 dependencies = [
     { name = "equinox" },
     { name = "jax" },
@@ -377,7 +377,7 @@ wheels = [
 [[package]]
 name = "maxwellgp"
 version = "0.1.0"
-source = { git = "https://github.com/luiswirth/maxwellgp.git?branch=main#200c5909b7289fdf01f8d4b57d5e190d4da8707e" }
+source = { git = "https://github.com/Felixiose/maxwellgp.git?branch=main#555e3764d20e003335ea6568730f507db982e2a7" }
 dependencies = [
     { name = "equinox" },
     { name = "jax" },
